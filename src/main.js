@@ -295,8 +295,8 @@ Il2Cpp.perform(() => {
     }
 
     const spawns = {
-        dummy([fn, undos]) {
-            const actor = dummy.spawn(player);
+        dummy([fn, undos, options, owner]) {
+            const actor = dummy.spawn(player, options?.replace !== false, owner);
             undos.push(actor.remove); // turning the mod off removes it
             fn(actor);
         },
@@ -363,6 +363,7 @@ Il2Cpp.perform(() => {
 
     // what one mod gets as `game`; everything it adds goes into `undos` so it can be disabled
     function makeGame(undos) {
+        const owner = {}; // this mod's dummies, so replacing one leaves other mods' alone
         const game = {
             hook(className, methodName, fn) {
                 // full name first: some short names exist twice
@@ -395,12 +396,13 @@ Il2Cpp.perform(() => {
                 if (event === "jump") hookJump();
                 queue.push(() => calls[event](...args));
             },
-            spawn(type, what = { npc: "civil", vehicle: "sport" }[type]) {
+            // dummy only: { replace: false } keeps earlier dummies, for armies
+            spawn(type, what = { npc: "civil", vehicle: "sport" }[type], options) {
                 if (!spawns.hasOwnProperty(type)) throw new Error("cannot spawn " + type);
                 if (type === "npc" && !npcTypes.includes(what)) throw new Error("no npc " + what);
                 if (type === "dummy" && typeof what !== "function") throw new Error("spawn dummy needs a function");
                 hookTick();
-                queue.push(() => spawns[type](type === "dummy" ? [what, undos] : what));
+                queue.push(() => spawns[type](type === "dummy" ? [what, undos, options, owner] : what));
             },
             // the list arrives in fn, on the next frame
             vehicles(kind, fn) {
@@ -670,7 +672,7 @@ Il2Cpp.perform(() => {
                 for (const part of getComponents(child)) {
                     if (part.class.name === "ShopMoneyText") destroy.invoke(part);
                     if (part.class.name === "Text") {
-                        part.method("set_text").invoke(Il2Cpp.string("HSTLoader v1.0 - Chidee1Eye"));
+                        part.method("set_text").invoke(Il2Cpp.string("HSTLoader v1.0.5 - Chidee1Eye"));
                     }
                 }
                 for (const icon of children(child)) show(icon, false); // hide the money icon
@@ -1131,7 +1133,7 @@ Il2Cpp.perform(() => {
 
     onRefresh.implementation = function (force) {
         this.method("OnRefresh").invoke(force); // run the original first
-        this.field("textTitle").value.method("set_text").invoke(Il2Cpp.string("Huricane Superhero Typhoon by HGames-ArtWorks, HSTLoader v1.0.3B"));
+        this.field("textTitle").value.method("set_text").invoke(Il2Cpp.string("Huricane Superhero Typhoon by HGames-ArtWorks, HSTLoader v1.0.5"));
 
         try {
             if (template === null) makeLayer(this.field("buttonShop").value);

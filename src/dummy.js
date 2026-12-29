@@ -1,4 +1,4 @@
-// the dummy: a copy of the player that chases and fights you; hook.js spawns it
+// dummies: copies of the player that chase and fight you; mods spawn them
 export function makeDummy(image, unity) {
     const UObject = unity.class("UnityEngine.Object");
     const GameObject = unity.class("UnityEngine.GameObject");
@@ -20,7 +20,9 @@ export function makeDummy(image, unity) {
         "AttackZone", "Health",
         "HumanFireManager", "MultiSkinnableMeshRenderClothesManager"];
 
-    let fighter = null, attackZone = null, victim = null, punchUntil = 0, busy = false;
+    let victim = null; // the player every dummy is fighting
+    const fighters = new Set(); // one state object per dummy
+    let npcLayer = null; // cached, looking it up scans every CharacterControl
 
     function spawnDummy(player) {
         const instantiate = UObject.method("Instantiate").overload("UnityEngine.Object", "UnityEngine.Transform");
@@ -44,7 +46,7 @@ export function makeDummy(image, unity) {
         for (let pass = 0; pass < 4; pass++) {
             for (const part of unwanted()) destroyNow.invoke(part);
         }
-        console.log("scripts left: " + unwanted().map(c => c.class.name).join(", "));
+        if (debug) console.log("scripts left: " + unwanted().map(c => c.class.name).join(", "));
 
         const transform = dummy.method("get_transform").invoke();
         // these sensors are not needed
@@ -55,7 +57,15 @@ export function makeDummy(image, unity) {
         const source = player.method("get_transform").invoke();
         const position = source.method("get_position").invoke();
         const forward = source.method("get_forward").invoke();
-        for (const axis of ["x", "z"]) position.field(axis).value += forward.field(axis).value * 3;
+        const right = source.method("get_right").invoke();
+        // a formation in front of the player, so an army does not spawn in one pile
+        const slot = fighters.size;
+        const side = [0, -1, 1, -2, 2][slot % 5] * 2;
+        const ahead = 3 + Math.floor(slot / 5) * 2;
+        for (const axis of ["x", "z"]) {
+            position.field(axis).value += forward.field(axis).value * ahead + right.field(axis).value * side;
+        }
+        const debug = slot === 0; // the full log for every soldier is just spam
 
         const fight = dummy.method("GetComponent").overload("System.Type")
             .invoke(image.class("App.Player.FightSystem.AdvancedFightController").type.object);
@@ -66,55 +76,54 @@ export function makeDummy(image, unity) {
         const zone = dummy.method("GetComponentInChildren").overload("System.Type", "System.Boolean")
             .invoke(image.class("App.Util.AttackZone").type.object, true);
         const tags = zone.field("targetTags").value;
-        console.log("your tag: " + player.method("get_tag").invoke().content + ", copied targets: " +
+        if (debug) console.log("your tag: " + player.method("get_tag").invoke().content + ", copied targets: " +
             Array.from(tags, tag => tag.content).join(", "));
         zone.field("targetTags").value = Il2Cpp.array(Il2Cpp.corlib.class("System.String"),
             [player.method("get_tag").invoke()]);
-        attackZone = zone;
 
         transform.method("SetParent").overload("UnityEngine.Transform").invoke(new Il2Cpp.Object(NULL));
         transform.method("set_position").invoke(position);
         destroyNow.invoke(holder);
-        console.log("dummy spawned");
+        console.log("dummy spawned (" + (fighters.size + 1) + " alive)");
 
         // powers probably look for NPCs by physics layer, so take the layer of one
-        const controls = unity.class("UnityEngine.Resources").method("FindObjectsOfTypeAll")
-            .overload("System.Type").invoke(image.class("App.Player.CharacterControl").type.object);
-        const npc = Array.from(controls).find(c => nameOf(c).includes("AICharacter"));
-        if (npc) {
-            const layer = npc.method("get_gameObject").invoke().method("get_layer").invoke();
-            console.log("layer: yours " + player.method("get_gameObject").invoke().method("get_layer").invoke() +
-                ", " + nameOf(npc) + " " + layer);
-            dummy.method("set_layer").invoke(layer);
-        } else {
+        if (npcLayer === null) {
+            const controls = unity.class("UnityEngine.Resources").method("FindObjectsOfTypeAll")
+                .overload("System.Type").invoke(image.class("App.Player.CharacterControl").type.object);
+            const npc = Array.from(controls).find(c => nameOf(c).includes("AICharacter"));
+            if (npc) npcLayer = npc.method("get_gameObject").invoke().method("get_layer").invoke();
+        }
+        if (npcLayer !== null) {
+            if (debug) console.log("layer: yours " + player.method("get_gameObject").invoke().method("get_layer").invoke() +
+                ", NPC " + npcLayer);
+            dummy.method("set_layer").invoke(npcLayer);
+        } else if (debug) {
             console.log("no NPC found, layer not changed");
         }
 
         const control = dummy.method("GetComponent").overload("System.Type")
             .invoke(image.class("App.Player.CharacterControl").type.object);
-        for (const name of ["animatorHandler", "energy", "meleeWeaponController", "swimController"]) {
+        if (debug) for (const name of ["animatorHandler", "energy", "meleeWeaponController", "swimController"]) {
             console.log(name + (control.field(name).value.isNull() ? " missing" : " ok"));
         }
-        fighter = fight;
+        return {
+            fighter: fight, attackZone: zone, owner: null,
+            punchUntil: 0, busy: false, downSince: 0, dead: false,
+            beingHit: false, strikeAt: 0, castUntil: 0,
+        };
     }
 
     const dummyHealth = dummy => dummy.method("GetComponent").overload("System.Type")
         .invoke(image.class("App.Util.Health").type.object).method("GetCurrentHealth").invoke();
 
     // NPCs call Run every frame while they fight, and start each attack with RunRandomMovement
-    let downSince = 0;
-    let dead = false;
 
     const fireOf = dummy => dummy.method("GetComponent").overload("System.Type")
         .invoke(image.class("App.Player.SkeletonEffect.HumanFireManager").type.object);
 
-    let beingHit = false;
-
     const componentOf = (object, className) => object.method("GetComponent").overload("System.Type")
         .invoke(image.class(className).type.object);
 
-    let strikeAt = 0; // when the bolt of the current cast comes down
-    let castUntil = 0;
 
     // your own beam ability, it holds the beam object
     function beamAbility() {
@@ -124,10 +133,10 @@ export function makeDummy(image, unity) {
         return null;
     }
 
-    function cast() {
+    function cast(state) {
         if (beamAbility() === null) return console.log("use your beam once first");
-        strikeAt = Date.now() + 300;
-        castUntil = Date.now() + 1500;
+        state.strikeAt = Date.now() + 300; // when the bolt comes down
+        state.castUntil = Date.now() + 1500;
     }
 
     // a copy of your beam object, from the dummy's chest towards yours
@@ -191,33 +200,34 @@ export function makeDummy(image, unity) {
     }
 
     // keeps the body working (hits, dying, getting up); returns true while it cannot act
-    function upkeep(dummy) {
+    function upkeep(state) {
+        const dummy = state.fighter;
         // while you are hitting it, leave the dummy alone so the hit animation can play
         const hit = dummy.method("GetComponent").overload("System.Type")
             .invoke(image.class("App.Player.FightSystem.HitHandler").type.object);
-        if (Date.now() >= castUntil && (hit.method("Running").invoke() || hit.method("RunningKinematic").invoke())) {
-            if (!beingHit) {
-                beingHit = true;
+        if (Date.now() >= state.castUntil && (hit.method("Running").invoke() || hit.method("RunningKinematic").invoke())) {
+            if (!state.beingHit) {
+                state.beingHit = true;
                 console.log("dummy is being hit");
                 if (dummy.method("Running").invoke()) dummy.method("Stop").invoke();
             }
-            punchUntil = 0;
+            state.punchUntil = 0;
             return true;
         }
-        beingHit = false;
+        state.beingHit = false;
 
         const ragdoll = dummy.method("GetComponent").overload("System.Type")
             .invoke(image.class("App.Player.RagdollHelper").type.object);
         // a dead dummy falls and does nothing more
         if (dummyHealth(dummy) <= 0) {
-            if (!dead) {
-                dead = true;
+            if (!state.dead) {
+                state.dead = true;
                 console.log("dummy died");
                 ragdoll.method("set_Ragdolled").invoke(true);
                 // gone before paramedics can revive it
                 UObject.method("Destroy").overload("UnityEngine.Object", "System.Single")
                     .invoke(dummy.method("get_gameObject").invoke(), 3);
-                fighter = null;
+                fighters.delete(state); // the body stays as a ragdoll a few seconds
             }
             return true;
         }
@@ -226,15 +236,15 @@ export function makeDummy(image, unity) {
 
         // nothing else gets the dummy back up, and it must not move or punch while down
         if (ragdoll.method("get_Ragdolled").invoke()) {
-            if (downSince === 0) downSince = Date.now();
-            if (Date.now() - downSince >= 3000 && !zapped) {
+            if (state.downSince === 0) state.downSince = Date.now();
+            if (Date.now() - state.downSince >= 3000 && !zapped) {
                 console.log("getting up");
                 ragdoll.method("set_Ragdolled").invoke(false);
-                downSince = Date.now(); // tries again if it is still down in 3 seconds
+                state.downSince = Date.now(); // tries again if it is still down in 3 seconds
             }
             return true;
         }
-        downSince = 0;
+        state.downSince = 0;
         if (ragdoll.method("get_StandingUp").invoke()) return true;
         // NPCs fall when lightning gets them, their AI does that part
         if (zapped) {
@@ -243,29 +253,30 @@ export function makeDummy(image, unity) {
             return true;
         }
 
-        if (strikeAt !== 0 && Date.now() >= strikeAt) {
-            strikeAt = 0;
+        if (state.strikeAt !== 0 && Date.now() >= state.strikeAt) {
+            state.strikeAt = 0;
             strike(dummy);
         }
-        return Date.now() < castUntil; // stands still while casting
+        return Date.now() < state.castUntil; // stands still while casting
     }
 
-    function removeFighter() {
-        if (fighter === null) return;
+    function removeFighter(state) {
+        if (!fighters.has(state)) return;
+        fighters.delete(state);
         try {
             UObject.method("Destroy").overload("UnityEngine.Object")
-                .invoke(fighter.method("get_gameObject").invoke());
+                .invoke(state.fighter.method("get_gameObject").invoke());
         } catch (e) { console.log("dummy: " + e); }
-        fighter = null;
     }
 
     // what a mod gets: the dummy's senses and controls, no decisions
-    function actorFor(mine) {
-        const alive = () => fighter === mine;
-        const ready = () => alive() && !busy;
+    function actorFor(state) {
+        const mine = state.fighter;
+        const alive = () => fighters.has(state);
+        const ready = () => alive() && !state.busy;
         return {
             alive,
-            busy: () => busy,
+            busy: () => state.busy,
             position: () => alive() ? vec(positionOf(mine)) : null,
             health: () => alive() ? dummyHealth(mine) : 0,
             path(to) {
@@ -291,39 +302,47 @@ export function makeDummy(image, unity) {
             },
             punch() {
                 if (!ready()) return;
-                punchUntil = Date.now() + 1000;
+                state.punchUntil = Date.now() + 1000;
                 mine.method("Run").invoke();
                 mine.method("RunRandomMovement").invoke(false);
             },
             beam() {
-                if (ready()) cast();
+                if (ready()) cast(state);
             },
             remove() {
-                if (alive()) removeFighter();
+                if (alive()) removeFighter(state);
             },
         };
     }
 
     return {
-        spawn(player) {
-            removeFighter(); // only one at a time
+        // replace: remove this owner's earlier dummies first, so the Dummy mod
+        // still gets one at a time while an army mod can keep spawning more
+        spawn(player, replace = true, owner = null) {
+            if (replace) {
+                for (const state of Array.from(fighters)) {
+                    if (state.owner === owner) removeFighter(state);
+                }
+            }
             victim = player;
-            dead = beingHit = busy = false;
-            downSince = strikeAt = castUntil = punchUntil = 0;
-            spawnDummy(player);
-            return actorFor(fighter);
+            const state = spawnDummy(player);
+            state.owner = owner;
+            fighters.add(state);
+            return actorFor(state);
         },
         // called on every frame of the player
         tick(player) {
-            if (fighter === null) return;
+            if (!fighters.size) return;
             victim = player;
-            // stop on the first error instead of printing it every time
-            try {
-                const mine = fighter;
-                busy = upkeep(mine);
-                // NPCs call Run every frame while they attack
-                if (!busy && Date.now() < punchUntil) mine.method("Run").invoke();
-            } catch (e) { console.log("dummy: " + e); fighter = null; }
+            for (const state of Array.from(fighters)) {
+                // stop on the first error instead of printing it every time,
+                // and one broken dummy should not freeze the rest of the army
+                try {
+                    state.busy = upkeep(state);
+                    // NPCs call Run every frame while they attack
+                    if (!state.busy && Date.now() < state.punchUntil) state.fighter.method("Run").invoke();
+                } catch (e) { console.log("dummy: " + e); fighters.delete(state); }
+            }
         },
     };
 }
