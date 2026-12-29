@@ -25,6 +25,8 @@ export function makeDummy(image, unity) {
     let npcLayer = null; // cached, looking it up scans every CharacterControl
 
     function spawnDummy(player) {
+        const slot = fighters.size;
+        const debug = slot === 0; // the full log for every soldier is just spam
         const instantiate = UObject.method("Instantiate").overload("UnityEngine.Object", "UnityEngine.Transform");
         const destroyNow = UObject.method("DestroyImmediate").overload("UnityEngine.Object");
 
@@ -59,13 +61,11 @@ export function makeDummy(image, unity) {
         const forward = source.method("get_forward").invoke();
         const right = source.method("get_right").invoke();
         // a formation in front of the player, so an army does not spawn in one pile
-        const slot = fighters.size;
         const side = [0, -1, 1, -2, 2][slot % 5] * 2;
         const ahead = 3 + Math.floor(slot / 5) * 2;
         for (const axis of ["x", "z"]) {
             position.field(axis).value += forward.field(axis).value * ahead + right.field(axis).value * side;
         }
-        const debug = slot === 0; // the full log for every soldier is just spam
 
         const fight = dummy.method("GetComponent").overload("System.Type")
             .invoke(image.class("App.Player.FightSystem.AdvancedFightController").type.object);

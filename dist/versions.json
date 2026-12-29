@@ -1,4 +1,4 @@
 {
-  "latest_version": "1.0.5",
-  "changelog": "v1.0.5\n- Multiple dummies support\n- easter egg here"
+  "latest_version": "1.0.6",
+  "changelog": "v1.0.6\n- Fixed dummies not spawning in the api"
 }
