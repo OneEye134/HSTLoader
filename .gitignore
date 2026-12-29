@@ -1,0 +1,13 @@
+# Ignore decompiled game files
+/game/
+
+# Android build artifacts
+/launcher/build/
+/launcher/.gradle/
+/launcher/local.properties
+
+# General build artifacts
+.gradle/
+build/
+*.apk
+*.aab
