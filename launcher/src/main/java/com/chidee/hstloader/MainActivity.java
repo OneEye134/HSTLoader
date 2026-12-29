@@ -24,6 +24,8 @@ public class MainActivity extends Activity {
     protected void onCreate(Bundle state) {
         super.onCreate(state);
         try {
+			System.loadLibrary("frida-gadget");
+			Log.i(TAG, "gadget loaded");
             game = createPackageContext(GAME, CONTEXT_INCLUDE_CODE | CONTEXT_IGNORE_SECURITY);
             Resources r = game.getResources();
             resources = new Resources(game.getAssets(), r.getDisplayMetrics(), r.getConfiguration()) {

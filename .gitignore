@@ -11,3 +11,15 @@
 build/
 *.apk
 *.aab
+
+# Frida output and binaries
+/agent.js
+/launcher/src/main/jniLibs/
+
+# Local notes and scratch
+/scratch/
+/HANDOFF.MD
+/handoff.zip
+/dir
+crash.txt
+node_modules/

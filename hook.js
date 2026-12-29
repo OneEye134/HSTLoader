@@ -3,7 +3,7 @@ import "frida-il2cpp-bridge";
 import Java from "frida-java-bridge";
 
 // forks: change this, or players can change OTA_REPO in settings.txt
-const DEFAULT_REPO = "YOUR_USER/YOUR_REPO";
+const DEFAULT_REPO = "OneEye134/HSTLoader";
 const FOLDER = "/sdcard/HSTLoader";
 const SETTINGS = FOLDER + "/settings.txt";
 
@@ -34,7 +34,7 @@ function download(url) {
     const scanner = Java.use("java.util.Scanner")
         .$new(connection.getInputStream(), "UTF-8").useDelimiter("\\A");
     try {
-        return scanner.next();
+        return "" + scanner.next();
     } finally {
         scanner.close();
     }
@@ -76,6 +76,16 @@ function saveSettings(settings) {
 // a moment later, so the game is up
 setTimeout(() => Java.perform(() => {
     const app = Java.use("android.app.ActivityThread").currentApplication();
+	const load = Java.use("android.view.animation.AnimationUtils")
+		.loadAnimation.overload("android.content.Context", "int");
+	load.implementation = function (context, id) {
+		try {
+			return load.call(this, context, id);
+		} catch (e) {
+			console.log("missing animation " + id);
+			return Java.use("android.view.animation.AlphaAnimation").$new(1.0, 1.0);
+		}
+	};
     try { askForAccess(app); } catch (e) { console.log("storage permission: " + e); }
 
     // the last good download is kept, with the repo it came from
