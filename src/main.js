@@ -137,11 +137,21 @@ Il2Cpp.perform(() => {
     }
 
     function npcData(health, attacker, amount) {
-        const by = attacker.isNull() ? "" : nameOf(attacker);
+        // beams name no attacker, so use whose beam is touching
+        const by = !attacker.isNull() ? nameOf(attacker) : playerBeam ? PLAYER : "";
         return { entity: entityFor(health), amount, attacker: by, byPlayer: by === PLAYER };
     }
 
+    let playerBeam = false; // true while your beam is dealing damage
+
     function hookHealth() {
+        for (const beam of ["LaserBeam", "LifeDrainBeam"]) {
+            eventHook(beam, "OnTriggerStay", (self, args, original) => {
+                const owner = self.field("<Owner>k__BackingField").value;
+                playerBeam = !owner.isNull() && owner.class.name === "PlayerAgent";
+                try { return original(); } finally { playerBeam = false; }
+            });
+        }
         eventHook("App.Util.Health", "ApplyDamage", (self, args, original) => {
             if (!isPlayer(self)) {
                 if (!hearsNpcs() || !isPerson(self) || self.method("Dead").invoke()) return original();
@@ -721,7 +731,7 @@ Il2Cpp.perform(() => {
                 for (const part of getComponents(child)) {
                     if (part.class.name === "ShopMoneyText") destroy.invoke(part);
                     if (part.class.name === "Text") {
-                        part.method("set_text").invoke(Il2Cpp.string("HSTLoader v1.2.0 - Chidee1Eye"));
+                        part.method("set_text").invoke(Il2Cpp.string("HSTLoader v1.2.1 - Chidee1Eye"));
                     }
                 }
                 for (const icon of children(child)) show(icon, false); // hide the money icon
@@ -1307,7 +1317,7 @@ Il2Cpp.perform(() => {
 
     onRefresh.implementation = function (force) {
         this.method("OnRefresh").invoke(force); // run the original first
-        this.field("textTitle").value.method("set_text").invoke(Il2Cpp.string("Huricane Superhero Typhoon by HGames-ArtWorks, HSTLoader v1.2.0"));
+        this.field("textTitle").value.method("set_text").invoke(Il2Cpp.string("Huricane Superhero Typhoon by HGames-ArtWorks, HSTLoader v1.2.1"));
 
         try {
             if (template === null) makeLayer(this.field("buttonShop").value);
