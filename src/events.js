@@ -2,6 +2,7 @@
 import { image, isPlayer, nameOf, PLAYER, unity } from "./unity.js";
 import { entityFor, isPerson } from "./entities.js";
 import { selectionTick } from "./select.js";
+import { cameraTick } from "./camera.js";
 import { makeDummy } from "./dummy.js";
 export const hooked = new Set(); // "Class.method" already taken
 export const eventHooks = new Set(); // the ones taken by game.on
@@ -213,6 +214,7 @@ export function hookTick() {
                 } });
             }
             selectionTick();
+            cameraTick();
         }
         return original();
     });

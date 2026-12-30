@@ -7,6 +7,7 @@ import { clearSelection, startPicking } from "./select.js";
 import { openScreen, closeScreen } from "./screen.js";
 import { buttons, renderButtons, removeButton } from "./buttons.js";
 import { MODS, listMods } from "./files.js";
+import { makeCamera } from "./camera.js";
 
 // what one mod gets as `game`; everything it adds goes into `undos` so it can be disabled
 export function makeGame(undos) {
@@ -61,6 +62,13 @@ export function makeGame(undos) {
         player(fn) {
             hookTick();
             queue.push(() => fn(playerValues()));
+        },
+        // fn gets the camera on the next frame; turning the mod off resets it
+        camera(fn) {
+            hookTick();
+            const cam = makeCamera();
+            queue.push(() => fn(cam));
+            undos.push(cam.reset);
         },
         // the next tap on an NPC or vehicle selects it and passes it to fn
         select(fn) {
