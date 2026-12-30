@@ -688,7 +688,7 @@ Il2Cpp.perform(() => {
                 for (const part of getComponents(child)) {
                     if (part.class.name === "ShopMoneyText") destroy.invoke(part);
                     if (part.class.name === "Text") {
-                        part.method("set_text").invoke(Il2Cpp.string("HSTLoader v1.1.1 - Chidee1Eye"));
+                        part.method("set_text").invoke(Il2Cpp.string("HSTLoader v1.1.2 - Chidee1Eye"));
                     }
                 }
                 for (const icon of children(child)) show(icon, false); // hide the money icon
@@ -979,6 +979,9 @@ Il2Cpp.perform(() => {
         return null;
     }
 
+    const isPerson = health => !health.method("GetComponent").overload("System.Type")
+        .invoke(image.class("App.Player.CharacterControl").type.object).isNull();
+
     function positionOf(component) {
         const point = component.method("get_transform").invoke().method("get_position").invoke();
         return { x: point.field("x").value, y: point.field("y").value, z: point.field("z").value };
@@ -999,6 +1002,8 @@ Il2Cpp.perform(() => {
                 if (!object.method("get_activeInHierarchy").invoke() || nameOf(health) === PLAYER) continue;
                 if (health.handle.toString() === skip || health.method("Dead").invoke()) continue;
                 if (inParent(health, kind) === null) continue;
+                // a driver or rider is inside a vehicle, but is not one
+                if (type === "vehicle" && isPerson(health)) continue;
                 const at = positionOf(health);
                 found.push({ health, distance: Math.hypot(at.x - from.x, at.y - from.y, at.z - from.z) });
             }
@@ -1026,7 +1031,7 @@ Il2Cpp.perform(() => {
         });
         // a car can keep its Health on a part, so move the whole car
         const body = () => {
-            const car = inParent(health, image.class("App.Vehicles.VehicleComponents").type.object);
+            const car = isPerson(health) ? null : inParent(health, image.class("App.Vehicles.VehicleComponents").type.object);
             return (car ?? health).method("get_transform").invoke();
         };
         const vector = (property, key) => ({
@@ -1259,7 +1264,7 @@ Il2Cpp.perform(() => {
 
     onRefresh.implementation = function (force) {
         this.method("OnRefresh").invoke(force); // run the original first
-        this.field("textTitle").value.method("set_text").invoke(Il2Cpp.string("Huricane Superhero Typhoon by HGames-ArtWorks, HSTLoader v1.1.1"));
+        this.field("textTitle").value.method("set_text").invoke(Il2Cpp.string("Huricane Superhero Typhoon by HGames-ArtWorks, HSTLoader v1.1.2"));
 
         try {
             if (template === null) makeLayer(this.field("buttonShop").value);
