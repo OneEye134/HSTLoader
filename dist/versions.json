@@ -1,4 +1,4 @@
 {
-  "latest_version": "1.1.0",
-  "changelog": "v1.1.0 (UNTESTED)\n- New: selectNearest, selectNearestFromPos, selectNearestFromEntity\n- New: position, rotation, speed, jumpPower, gravity, animSpeed, turnSpeed, grounded\n- New: oxygen, maxOxygen, flySpeed, flyLift (player)\n- Attributes can be used directly, like e.speed = 2\n- get() and set() still work"
+  "latest_version": "1.1.1",
+  "changelog": "v1.1.1 (UNTESTED)\n- Fixed position and rotation giving an error\n- Fixed selectNearest functions giving an error"
 }

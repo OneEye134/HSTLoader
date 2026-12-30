@@ -688,7 +688,7 @@ Il2Cpp.perform(() => {
                 for (const part of getComponents(child)) {
                     if (part.class.name === "ShopMoneyText") destroy.invoke(part);
                     if (part.class.name === "Text") {
-                        part.method("set_text").invoke(Il2Cpp.string("HSTLoader v1.1.0 - Chidee1Eye"));
+                        part.method("set_text").invoke(Il2Cpp.string("HSTLoader v1.1.1 - Chidee1Eye"));
                     }
                 }
                 for (const icon of children(child)) show(icon, false); // hide the money icon
@@ -968,6 +968,17 @@ Il2Cpp.perform(() => {
 
     const healthOf = new WeakMap(); // entity -> its Health
 
+    // GetComponentInParent(Type) is missing from this game, so walk up by hand
+    function inParent(component, type) {
+        let transform = component.method("get_transform").invoke();
+        while (!transform.isNull()) {
+            const found = transform.method("GetComponent").overload("System.Type").invoke(type);
+            if (!found.isNull()) return found;
+            transform = transform.method("get_parent").invoke();
+        }
+        return null;
+    }
+
     function positionOf(component) {
         const point = component.method("get_transform").invoke().method("get_position").invoke();
         return { x: point.field("x").value, y: point.field("y").value, z: point.field("z").value };
@@ -987,7 +998,7 @@ Il2Cpp.perform(() => {
                 const object = health.method("get_gameObject").invoke();
                 if (!object.method("get_activeInHierarchy").invoke() || nameOf(health) === PLAYER) continue;
                 if (health.handle.toString() === skip || health.method("Dead").invoke()) continue;
-                if (health.method("GetComponentInParent").overload("System.Type").invoke(kind).isNull()) continue;
+                if (inParent(health, kind) === null) continue;
                 const at = positionOf(health);
                 found.push({ health, distance: Math.hypot(at.x - from.x, at.y - from.y, at.z - from.z) });
             }
@@ -1015,9 +1026,8 @@ Il2Cpp.perform(() => {
         });
         // a car can keep its Health on a part, so move the whole car
         const body = () => {
-            const car = health.method("GetComponentInParent").overload("System.Type")
-                .invoke(image.class("App.Vehicles.VehicleComponents").type.object);
-            return (car.isNull() ? health : car).method("get_transform").invoke();
+            const car = inParent(health, image.class("App.Vehicles.VehicleComponents").type.object);
+            return (car ?? health).method("get_transform").invoke();
         };
         const vector = (property, key) => ({
             get() {
@@ -1249,7 +1259,7 @@ Il2Cpp.perform(() => {
 
     onRefresh.implementation = function (force) {
         this.method("OnRefresh").invoke(force); // run the original first
-        this.field("textTitle").value.method("set_text").invoke(Il2Cpp.string("Huricane Superhero Typhoon by HGames-ArtWorks, HSTLoader v1.1.0"));
+        this.field("textTitle").value.method("set_text").invoke(Il2Cpp.string("Huricane Superhero Typhoon by HGames-ArtWorks, HSTLoader v1.1.1"));
 
         try {
             if (template === null) makeLayer(this.field("buttonShop").value);
