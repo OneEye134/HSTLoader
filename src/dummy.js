@@ -84,6 +84,12 @@ export function makeDummy(image, unity) {
         transform.method("SetParent").overload("UnityEngine.Transform").invoke(new Il2Cpp.Object(NULL));
         transform.method("set_position").invoke(position);
         destroyNow.invoke(holder);
+        const health = dummy.method("GetComponent").overload("System.Type")
+            .invoke(image.class("App.Util.Health").type.object);
+        if (health.method("GetCurrentHealth").invoke() <= 0) {
+            health.field("currentHealth").value = health.field("maxHealth").value;
+            console.log("new dummy was already dead, refilled its health");
+        }
         console.log("dummy spawned (" + (fighters.size + 1) + " alive)");
 
         // powers probably look for NPCs by physics layer, so take the layer of one
@@ -205,7 +211,7 @@ export function makeDummy(image, unity) {
         // while you are hitting it, leave the dummy alone so the hit animation can play
         const hit = dummy.method("GetComponent").overload("System.Type")
             .invoke(image.class("App.Player.FightSystem.HitHandler").type.object);
-        if (Date.now() >= state.castUntil && (hit.method("Running").invoke() || hit.method("RunningKinematic").invoke())) {
+        if (dummyHealth(dummy) > 0 && Date.now() >= state.castUntil && (hit.method("Running").invoke() || hit.method("RunningKinematic").invoke())) {
             if (!state.beingHit) {
                 state.beingHit = true;
                 console.log("dummy is being hit");
@@ -315,10 +321,20 @@ export function makeDummy(image, unity) {
         };
     }
 
+    // Dummies die with their scene. A new player object means a new scene, so forget
+    // them without touching them: calling into a destroyed object can crash the game.
+    let home = null;
+    function enter(player) {
+        const key = player.handle.toString();
+        if (key !== home) fighters.clear();
+        home = key;
+    }
+
     return {
         // replace: remove this owner's earlier dummies first, so the Dummy mod
         // still gets one at a time while an army mod can keep spawning more
         spawn(player, replace = true, owner = null) {
+            enter(player);
             if (replace) {
                 for (const state of Array.from(fighters)) {
                     if (state.owner === owner) removeFighter(state);
@@ -332,6 +348,7 @@ export function makeDummy(image, unity) {
         },
         // called on every frame of the player
         tick(player) {
+            enter(player);
             if (!fighters.size) return;
             victim = player;
             for (const state of Array.from(fighters)) {

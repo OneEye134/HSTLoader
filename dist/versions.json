@@ -1,4 +1,4 @@
 {
-  "latest_version": "1.0.7",
-  "changelog": "v1.0.7\n- Fixed mod buttons sometimes opening the changelog or mod list"
+  "latest_version": "1.0.8",
+  "changelog": "v1.0.8 (Small update to 1.0.7)\n- Fixed mod buttons sometimes opening the changelog or mod list\n- Fixed a possible crash after leaving a level with dummies\n- Fixed army rounds getting stuck when a dummy died mid-hit\n- New dummies no longer spawn already dead"
 }
