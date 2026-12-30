@@ -5,6 +5,7 @@ repositories { google(); mavenCentral() }
 android {
     namespace 'com.chidee.hstloader'
     compileSdk 35
+
     defaultConfig {
         applicationId 'com.chidee.hstloader'
         minSdk 26
@@ -12,14 +13,27 @@ android {
         versionCode 1
         versionName '0.1'
     }
+
+    buildTypes {
+        release {
+            // same key as debug, so the release APK updates over the debug one
+            signingConfig signingConfigs.debug
+            debuggable false
+            jniDebuggable false
+            minifyEnabled false
+            shrinkResources false
+        }
+    }
+
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17
         targetCompatibility JavaVersion.VERSION_17
     }
-	packaging {
-		jniLibs {
-			useLegacyPackaging true
-			keepDebugSymbols += '**/libfrida-gadget*'
-		}
-	}
+
+    packaging {
+        jniLibs {
+            useLegacyPackaging true
+            keepDebugSymbols += '**/libfrida-gadget*'
+        }
+    }
 }

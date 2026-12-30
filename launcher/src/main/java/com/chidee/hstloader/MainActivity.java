@@ -2,8 +2,10 @@ package com.chidee.hstloader;
 
 import android.app.Activity;
 import android.content.Context;
+import android.content.Intent;
 import android.content.pm.ApplicationInfo;
 import android.content.res.AssetManager;
+import android.content.res.Configuration;
 import android.content.res.Resources;
 import android.os.Bundle;
 import android.os.Handler;
@@ -14,7 +16,10 @@ import android.view.View;
 import android.widget.ScrollView;
 import android.widget.TextView;
 
-/** Step 1: start the installed game inside this app. No Frida yet. */
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
+
+/** Starts the installed game inside this app, with the Frida gadget loaded first. */
 public class MainActivity extends Activity {
     private static final String GAME = "com.hgamesart.hurricanehero";
     private static final String TAG = "HSTLoader";
@@ -31,14 +36,21 @@ public class MainActivity extends Activity {
         "com.amazon.device.ads.", "com.smaato.", "com.ogury."
     };
 
-    private Context game;   // the installed game's code and files
-    private Object player;  // com.unity3d.player.UnityPlayer
-    private Resources resources; // the game's, found by the game's package name
+    private Context game;          // the installed game's code and files
+    private Object player;         // com.unity3d.player.UnityPlayer
+    private Resources resources;   // the game's resources
+    private AssetManager assets;   // cached, 【entity-Unity¦canonical_name=Unity】 and ad SDKs ask often
+    private ClassLoader loader;    // cached
+    private ApplicationInfo info;  // cached
+    private String codePath;       // cached
+
+    // getIdentifier by name is slow, and failed lookups repeat, so remember both
+    private final Map<String, Integer> ids = new ConcurrentHashMap<>();
 
     @Override
     protected void attachBaseContext(Context base) {
         super.attachBaseContext(base);
-        installAdCrashGuard(); // before 【entity-Unity¦canonical_name=Unity】 or any ad SDK gets a chance to run
+        installAdCrashGuard(); // before Unity or any ad SDK gets a chance to run
     }
 
     @Override
@@ -47,16 +59,34 @@ public class MainActivity extends Activity {
         try {
             System.loadLibrary("frida-gadget");
             Log.i(TAG, "gadget loaded");
+
             game = createPackageContext(GAME, CONTEXT_INCLUDE_CODE | CONTEXT_IGNORE_SECURITY);
+            assets = game.getAssets();
+            loader = game.getClassLoader();
+            info = game.getApplicationInfo();
+            codePath = game.getPackageCodePath();
+
             Resources r = game.getResources();
-            resources = new Resources(game.getAssets(), r.getDisplayMetrics(), r.getConfiguration()) {
+            resources = new Resources(assets, r.getDisplayMetrics(), r.getConfiguration()) {
                 @Override
                 public int getIdentifier(String name, String type, String pkg) {
-                    // 【entity-Unity¦canonical_name=Unity】 asks with this app's name, the resources belong to the game
-                    return super.getIdentifier(name, type, getPackageName().equals(pkg) ? GAME : pkg);
+                    // Unity and the ad SDKs ask with this app's package name,
+                    // but the resources belong to the game.
+                    // MainActivity.this matters: plain getPackageName() here
+                    // would be Resources.getPackageName(), not the activity's.
+                    String wanted = pkg == null || pkg.equals(GAME)
+                            || pkg.equals(MainActivity.this.getPackageName()) ? GAME : pkg;
+                    String key = wanted + "/" + type + "/" + name;
+                    Integer id = ids.get(key);
+                    if (id == null) {
+                        id = super.getIdentifier(name, type, wanted);
+                        ids.put(key, id);
+                    }
+                    return id;
                 }
             };
-            Class<?> type = game.getClassLoader().loadClass("com.unity3d.player.UnityPlayer");
+
+            Class<?> type = loader.loadClass("com.unity3d.player.UnityPlayer");
             player = create(type);
             View view = player instanceof View ? (View) player : (View) call("getView");
             setContentView(view);
@@ -155,7 +185,7 @@ public class MainActivity extends Activity {
         return new RuntimeException(error);
     }
 
-    // ---- original code below ----
+    // ---- Unity player ----
 
     // the constructor differs between Unity versions: take one that starts with a Context
     private Object create(Class<?> type) throws Exception {
@@ -196,17 +226,88 @@ public class MainActivity extends Activity {
     }
 
     // once the game is loaded, Unity asks this activity for files and gets the game's
-    @Override public AssetManager getAssets() { return game != null ? game.getAssets() : super.getAssets(); }
-    @Override public Resources getResources() { return resources != null ? resources : super.getResources(); }
-    @Override public ClassLoader getClassLoader() { return game != null ? game.getClassLoader() : super.getClassLoader(); }
-    @Override public ApplicationInfo getApplicationInfo() { return game != null ? game.getApplicationInfo() : super.getApplicationInfo(); }
-    @Override public String getPackageCodePath() { return game != null ? game.getPackageCodePath() : super.getPackageCodePath(); }
+    @Override
+    public AssetManager getAssets() {
+        return assets != null ? assets : super.getAssets();
+    }
 
-    @Override protected void onResume() { super.onResume(); call("resume"); }
-    @Override protected void onPause() { super.onPause(); call("pause"); }
-    @Override protected void onDestroy() { call("destroy"); super.onDestroy(); }
-    @Override public void onWindowFocusChanged(boolean focused) {
+    @Override
+    public Resources getResources() {
+        return resources != null ? resources : super.getResources();
+    }
+
+    @Override
+    public ClassLoader getClassLoader() {
+        return loader != null ? loader : super.getClassLoader();
+    }
+
+    @Override
+    public ApplicationInfo getApplicationInfo() {
+        return info != null ? info : super.getApplicationInfo();
+    }
+
+    @Override
+    public String getPackageCodePath() {
+        return codePath != null ? codePath : super.getPackageCodePath();
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent); // deep links and ad returns read the latest intent
+    }
+
+    @Override
+    protected void onStart() {
+        super.onStart();
+        call("start");
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        call("resume");
+    }
+
+    @Override
+    protected void onPause() {
+        super.onPause();
+        call("pause");
+    }
+
+    @Override
+    protected void onStop() {
+        super.onStop();
+        call("stop");
+    }
+
+    @Override
+    protected void onDestroy() {
+        call("destroy");
+        super.onDestroy();
+    }
+
+    @Override
+    public void onWindowFocusChanged(boolean focused) {
         super.onWindowFocusChanged(focused);
         call("windowFocusChanged", focused);
+    }
+
+    @Override
+    public void onConfigurationChanged(Configuration newConfig) {
+        super.onConfigurationChanged(newConfig);
+        call("configurationChanged", newConfig);
+    }
+
+    @Override
+    public void onLowMemory() {
+        super.onLowMemory();
+        call("lowMemory");
+    }
+
+    @Override
+    public void onTrimMemory(int level) {
+        super.onTrimMemory(level);
+        if (level == TRIM_MEMORY_RUNNING_CRITICAL) call("lowMemory");
     }
 }
