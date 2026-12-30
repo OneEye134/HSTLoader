@@ -3,6 +3,7 @@ import { image, isPlayer, nameOf, PLAYER, unity } from "./unity.js";
 import { entityFor, isPerson } from "./entities.js";
 import { selectionTick } from "./select.js";
 import { cameraTick } from "./camera.js";
+import { guiTick, filterMove } from "./gui.js";
 import { makeDummy } from "./dummy.js";
 export const hooked = new Set(); // "Class.method" already taken
 export const eventHooks = new Set(); // the ones taken by game.on
@@ -112,6 +113,7 @@ export function hookJump() {
     let held = false, allowed = true;
     eventHook("App.Player.CharacterControl", "Move", (self, args, original) => {
         if (!isPlayer(self)) return original();
+        filterMove(args[0]);
         if (jumpQueued) { args[3] = true; jumpQueued = false; }
         if (args[3] && !held) allowed = emit("jump");
         held = args[3];
@@ -171,6 +173,10 @@ export const events = {
     npcHurt: hookHealth,
     npcDie: hookHealth, // cannot be blocked
     jump: hookJump,
+    move: hookJump, // the same method carries both
+    joystick: () => hookTick(),
+    look: () => hookTick(),
+    click: () => {}, // the menu already hooks every button
     swimStart: hookSwim,
     swimEnd: hookSwim,
     flyStart: () => toggleHook(FLY, "Run", "flyStart", false),
@@ -214,6 +220,7 @@ export function hookTick() {
                 } });
             }
             selectionTick();
+            guiTick();
             cameraTick();
         }
         return original();

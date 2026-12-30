@@ -1,6 +1,5 @@
 // game.camera: mods override fov, position or rotation of the main camera
-import { image, unity, getComponents, nameOf } from "./unity.js";
-import { eventHook } from "./events.js";
+import { unity } from "./unity.js";
 import { camera } from "./select.js";
 
 let Camera; // UnityEngine.Camera
@@ -34,30 +33,17 @@ function apply() {
     if (held.rotation) write(view, "get_eulerAngles", "set_eulerAngles", held.rotation.value);
 }
 
-// hooks the game's scripts on the camera and its parents, so our values are written after theirs
-function follow(view) {
-    let transform = transformOf(view);
-    while (!transform.isNull()) {
-        for (const part of getComponents(transform)) {
-            const klass = image.tryClass(part.class.type.name);
-            if (!klass) continue; // a Unity component
-            console.log("camera: " + nameOf(transform) + " has " + klass.type.name);
-            for (const method of ["Update", "LateUpdate", "FixedUpdate"]) {
-                if (!klass.tryMethod(method)) continue;
-                try {
-                    eventHook(klass.type.name, method, (self, args, original) => {
-                        const result = original();
-                        try { apply(); } catch (e) { console.log("camera: " + e); }
-                        return result;
-                    });
-                    console.log("camera: following " + klass.type.name + "." + method);
-                } catch (e) {
-                    console.log("camera: " + e);
-                }
-            }
-        }
-        transform = transform.method("get_parent").invoke();
-    }
+// writes our values just before the frame is drawn, after every script has moved the camera
+let hooked = false;
+function hookRender() {
+    if (hooked) return;
+    const canvas = Il2Cpp.domain.assembly("UnityEngine.UIModule").image.class("UnityEngine.Canvas");
+    canvas.method("SendWillRenderCanvases").implementation = function () {
+        this.method("SendWillRenderCanvases").invoke();
+        try { apply(); } catch (e) { console.log("camera: " + e); }
+    };
+    hooked = true;
+    console.log("camera: writing before render");
 }
 
 // called every frame of the player
@@ -70,9 +56,8 @@ export function cameraTick() {
         if (handle !== seen) { // first use, or a new scene
             seen = handle;
             normalFov = view.method("get_fieldOfView").invoke();
-            follow(view);
+            hookRender();
         }
-        apply();
     } catch (e) {
         console.log("camera: " + e);
         for (const key of Object.keys(held)) delete held[key]; // or it prints every frame

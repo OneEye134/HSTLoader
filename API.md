@@ -135,3 +135,20 @@ A dummy is a copy of you that can fight. It decides nothing itself: your mod dri
 | `punch()` | attacks. It can hurt you |
 | `beam()` | fires your beam at you. Use your own beam once first |
 | `remove()` | removes it |
+
+## Camera
+
+`game.camera(cam => ...)` gives you the main camera on the next frame.
+
+- `cam.fov`: number between 0 and 180
+- `cam.position`, `cam.rotation`: `{ x, y, z }` (rotation in degrees)
+- `cam.reset()`: gives the camera back to the game
+
+A value you set stays until `reset()` or until the mod is turned off.
+
+## GUI events
+
+- `game.on("joystick", e => ...)`: a finger dragging on the left half; `e.x`, `e.y` from -1 to 1
+- `game.on("look", e => ...)`: a finger dragging on the right half; `e.dx`, `e.dy` as parts of the screen height
+- `game.on("move", e => ...)`: the character's movement; `e.block()` keeps it still
+- `game.on("click", e => ...)`: a game button was tapped; `e.name`, and `e.block()` to stop it

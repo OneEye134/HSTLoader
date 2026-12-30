@@ -4,6 +4,7 @@ import { disabled, toggleMod } from "./mods.js";
 import { layer, renderButtons, template, styleLabel, menuDrags, buttons, makeLayer } from "./buttons.js";
 import { listMods } from "./files.js";
 import { openScreen } from "./screen.js";
+import { filterClick } from "./gui.js";
 export let click;
 export let onRefresh;
 
@@ -255,6 +256,7 @@ export function initMenu() {
             cards.clear();
             return;
         }
+        if (!filterClick(this)) return;
         this.method("OnPointerClick").invoke(eventData);
     };
     onRefresh.implementation = function (force) {
