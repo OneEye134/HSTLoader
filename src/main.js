@@ -121,9 +121,36 @@ Il2Cpp.perform(() => {
         });
     }
 
+    const dying = new Set(); // NPCs inside ApplyDamage, so a death is reported once
+
+    const hearsNpcs = () => listeners.npcHurt?.size || listeners.npcDie?.size;
+
+    // runs the game's method and reports the NPC if that killed it
+    function watchDeath(health, data, original) {
+        const key = health.handle.toString();
+        if (dying.has(key)) return original();
+        dying.add(key);
+        let result;
+        try { result = original(); } finally { dying.delete(key); }
+        if (health.method("Dead").invoke()) emit("npcDie", data);
+        return result;
+    }
+
+    function npcData(health, attacker, amount) {
+        const by = attacker.isNull() ? "" : nameOf(attacker);
+        return { entity: entityFor(health), amount, attacker: by, byPlayer: by === PLAYER };
+    }
+
     function hookHealth() {
         eventHook("App.Util.Health", "ApplyDamage", (self, args, original) => {
-            if (!isPlayer(self) || self.method("Dead").invoke()) return original();
+            if (!isPlayer(self)) {
+                if (!hearsNpcs() || !isPerson(self) || self.method("Dead").invoke()) return original();
+                const hit = npcData(self, args[2], args[0]);
+                if (!emit("npcHurt", hit)) return;
+                args[0] = hit.amount;
+                return watchDeath(self, hit, original);
+            }
+            if (self.method("Dead").invoke()) return original();
             const data = { amount: args[0], attacker: nameOf(args[2]) };
             if (!emit("hurt", data)) return;
             args[0] = data.amount;
@@ -133,7 +160,11 @@ Il2Cpp.perform(() => {
             return original();
         });
         eventHook("App.Util.Health", "Kill", (self, args, original) => {
-            if (!isPlayer(self) || self.method("Dead").invoke()) return original();
+            if (!isPlayer(self)) {
+                if (!hearsNpcs() || !isPerson(self) || self.method("Dead").invoke()) return original();
+                return watchDeath(self, npcData(self, args[1], 0), original);
+            }
+            if (self.method("Dead").invoke()) return original();
             if (emit("die", { attacker: nameOf(args[1]) })) return original();
         });
     }
@@ -198,6 +229,8 @@ Il2Cpp.perform(() => {
         tick: () => hookTick(),
         hurt: hookHealth,
         die: hookHealth,
+        npcHurt: hookHealth,
+        npcDie: hookHealth, // cannot be blocked
         jump: hookJump,
         swimStart: hookSwim,
         swimEnd: hookSwim,
@@ -688,7 +721,7 @@ Il2Cpp.perform(() => {
                 for (const part of getComponents(child)) {
                     if (part.class.name === "ShopMoneyText") destroy.invoke(part);
                     if (part.class.name === "Text") {
-                        part.method("set_text").invoke(Il2Cpp.string("HSTLoader v1.1.2 - Chidee1Eye"));
+                        part.method("set_text").invoke(Il2Cpp.string("HSTLoader v1.2.0 - Chidee1Eye"));
                     }
                 }
                 for (const icon of children(child)) show(icon, false); // hide the money icon
@@ -1063,6 +1096,16 @@ Il2Cpp.perform(() => {
             maxHealth: field(life, "maxHealth", "maxHealth"),
             position: vector("position", "position"),
             rotation: vector("eulerAngles", "rotation"), // degrees
+            size: {
+                get: () => body().method("get_localScale").invoke().field("x").value,
+                set(value) {
+                    const size = Math.min(Math.max(number("size", value), 0.2), 5);
+                    const transform = body();
+                    const v = transform.method("get_localScale").invoke();
+                    for (const axis of ["x", "y", "z"]) v.field(axis).value = size;
+                    transform.method("set_localScale").invoke(v);
+                },
+            },
             speed: field(control, "m_MoveSpeedMultiplier", "speed"),
             jumpPower: field(control, "m_JumpPower", "jumpPower"),
             gravity: field(control, "m_GravityMultiplier", "gravity"),
@@ -1264,7 +1307,7 @@ Il2Cpp.perform(() => {
 
     onRefresh.implementation = function (force) {
         this.method("OnRefresh").invoke(force); // run the original first
-        this.field("textTitle").value.method("set_text").invoke(Il2Cpp.string("Huricane Superhero Typhoon by HGames-ArtWorks, HSTLoader v1.1.2"));
+        this.field("textTitle").value.method("set_text").invoke(Il2Cpp.string("Huricane Superhero Typhoon by HGames-ArtWorks, HSTLoader v1.2.0"));
 
         try {
             if (template === null) makeLayer(this.field("buttonShop").value);
