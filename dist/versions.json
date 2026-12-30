@@ -1,4 +1,4 @@
 {
-  "latest_version": "1.0.8",
-  "changelog": "v1.0.8 (Small update to 1.0.7)\n- Fixed mod buttons sometimes opening the changelog or mod list\n- Fixed a possible crash after leaving a level with dummies\n- Fixed army rounds getting stuck when a dummy died mid-hit\n- New dummies no longer spawn already dead"
+  "latest_version": "1.1.0",
+  "changelog": "v1.1.0 (UNTESTED)\n- New: selectNearest, selectNearestFromPos, selectNearestFromEntity\n- New: position, rotation, speed, jumpPower, gravity, animSpeed, turnSpeed, grounded\n- New: oxygen, maxOxygen, flySpeed, flyLift (player)\n- Attributes can be used directly, like e.speed = 2\n- get() and set() still work"
 }

@@ -421,6 +421,22 @@ Il2Cpp.perform(() => {
                 queue.push(() => { clearSelection(); picking = fn; console.log("select: tap an NPC or vehicle"); });
                 if (!undos.includes(clearSelection)) undos.push(clearSelection);
             },
+            // fn gets up to count living "npc" or "vehicle" entities, nearest first
+            selectNearest(type, count, fn) {
+                nearest(() => positionOf(player), null, type, count, fn);
+            },
+            // the same, measured from a position { x, y, z }
+            selectNearestFromPos(pos, type, count, fn) {
+                if (![pos?.x, pos?.y, pos?.z].every(Number.isFinite)) throw new Error("selectNearestFromPos needs { x, y, z }");
+                const from = { x: pos.x, y: pos.y, z: pos.z };
+                nearest(() => from, null, type, count, fn);
+            },
+            // the same, measured from an entity, which is left out of the result
+            selectNearestFromEntity(entity, type, count, fn) {
+                const health = healthOf.get(entity);
+                if (!health) throw new Error("selectNearestFromEntity needs an entity");
+                nearest(() => positionOf(health), health.handle.toString(), type, count, fn);
+            },
             // a panel with options [label, fn]; a tap closes it unless fn returns true
             screen(title, options) {
                 hookTick();
@@ -672,7 +688,7 @@ Il2Cpp.perform(() => {
                 for (const part of getComponents(child)) {
                     if (part.class.name === "ShopMoneyText") destroy.invoke(part);
                     if (part.class.name === "Text") {
-                        part.method("set_text").invoke(Il2Cpp.string("HSTLoader v1.0.5 - Chidee1Eye"));
+                        part.method("set_text").invoke(Il2Cpp.string("HSTLoader v1.1.0 - Chidee1Eye"));
                     }
                 }
                 for (const icon of children(child)) show(icon, false); // hide the money icon
@@ -950,30 +966,126 @@ Il2Cpp.perform(() => {
         return best;
     }
 
-    // what a mod gets for the selected entity
-    function entityFor(health) {
-        const fields = { health: "currentHealth", maxHealth: "maxHealth" };
-        const field = key => {
-            if (!fields.hasOwnProperty(key)) throw new Error("no attribute " + key);
-            return health.field(fields[key]);
-        };
-        return {
-            name: nameOf(health),
-            get: key => field(key).value,
-            set(key, value) {
-                if (!Number.isFinite(value)) throw new Error(key + " needs a number");
-                // dying needs the game's own method
-                if (key === "health" && value <= 0) return health.method("Kill").invoke(0, none());
-                field(key).value = value;
-            },
-        };
+    const healthOf = new WeakMap(); // entity -> its Health
+
+    function positionOf(component) {
+        const point = component.method("get_transform").invoke().method("get_position").invoke();
+        return { x: point.field("x").value, y: point.field("y").value, z: point.field("z").value };
     }
 
-    // stars, health, maxHealth, energy, maxEnergy (read only) and money
+    function nearest(origin, skip, type, count, fn) {
+        if (type !== "npc" && type !== "vehicle") throw new Error("no entity type " + type);
+        if (!Number.isInteger(count) || count < 1) throw new Error("count must be 1 or more");
+        if (typeof fn !== "function") throw new Error("selectNearest needs a function");
+        hookTick();
+        queue.push(() => {
+            const kind = image.class(type === "npc" ? "App.Player.CharacterControl" : "App.Vehicles.VehicleComponents")
+                .type.object;
+            const from = origin();
+            const found = [];
+            for (const health of findAll.invoke(image.class("App.Util.Health").type.object)) {
+                const object = health.method("get_gameObject").invoke();
+                if (!object.method("get_activeInHierarchy").invoke() || nameOf(health) === PLAYER) continue;
+                if (health.handle.toString() === skip || health.method("Dead").invoke()) continue;
+                if (health.method("GetComponentInParent").overload("System.Type").invoke(kind).isNull()) continue;
+                const at = positionOf(health);
+                found.push({ health, distance: Math.hypot(at.x - from.x, at.y - from.y, at.z - from.z) });
+            }
+            found.sort((a, b) => a.distance - b.distance);
+            fn(found.slice(0, count).map(f => entityFor(f.health)));
+        });
+    }
+
+    // what a mod gets for an entity: e.speed = 2 and e.set("speed", 2) do the same
+    function entityFor(health, extra = {}) {
+        const component = (className, key) => {
+            const found = health.method("GetComponent").overload("System.Type")
+                .invoke(image.class(className).type.object);
+            if (found.isNull()) throw new Error(nameOf(health) + " has no " + key);
+            return found;
+        };
+        const number = (key, value) => {
+            if (!Number.isFinite(value)) throw new Error(key + " needs a number");
+            return value;
+        };
+        // a number stored in a field of one of its components
+        const field = (className, fieldName, key, readOnly) => ({
+            get: () => component(className, key).field(fieldName).value,
+            set: readOnly ? null : value => { component(className, key).field(fieldName).value = number(key, value); },
+        });
+        // a car can keep its Health on a part, so move the whole car
+        const body = () => {
+            const car = health.method("GetComponentInParent").overload("System.Type")
+                .invoke(image.class("App.Vehicles.VehicleComponents").type.object);
+            return (car.isNull() ? health : car).method("get_transform").invoke();
+        };
+        const vector = (property, key) => ({
+            get() {
+                const v = body().method("get_" + property).invoke();
+                return { x: v.field("x").value, y: v.field("y").value, z: v.field("z").value };
+            },
+            set(value) {
+                const transform = body();
+                const v = transform.method("get_" + property).invoke();
+                for (const axis of ["x", "y", "z"]) v.field(axis).value = number(key + "." + axis, value?.[axis]);
+                transform.method("set_" + property).invoke(v);
+            },
+        });
+
+        const control = "App.Player.CharacterControl";
+        const fly = "App.Player.FlyController";
+        const swim = "App.Player.SwimController";
+        const life = "App.Util.Health";
+        const attributes = {
+            health: {
+                get: field(life, "currentHealth", "health").get,
+                set(value) {
+                    // dying needs the game's own method
+                    if (number("health", value) <= 0) return health.method("Kill").invoke(0, none());
+                    health.field("currentHealth").value = value;
+                },
+            },
+            maxHealth: field(life, "maxHealth", "maxHealth"),
+            position: vector("position", "position"),
+            rotation: vector("eulerAngles", "rotation"), // degrees
+            speed: field(control, "m_MoveSpeedMultiplier", "speed"),
+            jumpPower: field(control, "m_JumpPower", "jumpPower"),
+            gravity: field(control, "m_GravityMultiplier", "gravity"),
+            animSpeed: field(control, "m_AnimSpeedMultiplier", "animSpeed"),
+            turnSpeed: field(control, "m_MovingTurnSpeed", "turnSpeed"),
+            grounded: field(control, "m_IsGrounded", "grounded", true),
+            oxygen: field(swim, "currentOxygen", "oxygen"),
+            maxOxygen: field(swim, "maxOxygen", "maxOxygen"),
+            flySpeed: field(fly, "horizontalForce", "flySpeed"),
+            flyLift: field(fly, "upForce", "flyLift"),
+            ...extra,
+        };
+
+        const find = key => {
+            if (!attributes.hasOwnProperty(key)) throw new Error("no attribute " + key);
+            return attributes[key];
+        };
+        const write = (key, value) => {
+            const attribute = find(key);
+            if (!attribute.set) throw new Error(key + " is read only");
+            attribute.set(value);
+        };
+        const entity = { name: nameOf(health), get: key => find(key).get(), set: write };
+        for (const key of Object.keys(attributes)) {
+            Object.defineProperty(entity, key, {
+                enumerable: true,
+                get: () => attributes[key].get(),
+                set: value => write(key, value),
+            });
+        }
+        healthOf.set(entity, health);
+        return entity;
+    }
+
+    // you: everything an entity has, plus stars, energy, maxEnergy (read only) and money
     function playerValues() {
         const part = className => player.method("GetComponent").overload("System.Type")
             .invoke(image.class(className).type.object);
-        const body = entityFor(part("App.Util.Health"));
         const energy = () => part("App.Util.EnergyScript");
         const crime = () => manager("App.Player.CrimeManager");
         const wallet = () => {
@@ -992,28 +1104,31 @@ Il2Cpp.perform(() => {
             crime().method("SetCrime").invoke((levels.get(i) + next) / 2);
         }
 
-        return {
-            get(key) {
-                if (key === "stars") return crime().method("get_StarCount").invoke();
-                if (key === "energy") return energy().field("currentEnergy").value;
-                if (key === "maxEnergy") return energy().method("get_MaxEnergy").invoke();
-                if (key === "money") return money();
-                return body.get(key);
+        const number = (key, value) => {
+            if (!Number.isFinite(value)) throw new Error(key + " needs a number");
+            return value;
+        };
+        return entityFor(part("App.Util.Health"), {
+            stars: {
+                get: () => crime().method("get_StarCount").invoke(),
+                set: value => setStars(number("stars", value)),
             },
-            set(key, value) {
-                if (!Number.isFinite(value)) throw new Error(key + " needs a number");
-                if (key === "stars") return setStars(value);
-                if (key === "energy") return energy().field("currentEnergy").value = value;
-                if (key === "money") {
-                    const change = Math.round(value) - money();
+            energy: {
+                get: () => energy().field("currentEnergy").value,
+                set: value => { energy().field("currentEnergy").value = number("energy", value); },
+            },
+            maxEnergy: { get: () => energy().method("get_MaxEnergy").invoke() },
+            money: {
+                get: money,
+                set(value) {
+                    const change = Math.round(number("money", value)) - money();
                     if (change === 0) return;
-                    return wallet().method(change > 0 ? "Add" : "Remove")
+                    wallet().method(change > 0 ? "Add" : "Remove")
                         .overload("App.CurrencyExchange.Enums.CurrencyType", "System.Int32")
                         .invoke(0, Math.abs(change));
-                }
-                body.set(key, value);
+                },
             },
-        };
+        });
     }
 
     function drawBox() {
@@ -1134,7 +1249,7 @@ Il2Cpp.perform(() => {
 
     onRefresh.implementation = function (force) {
         this.method("OnRefresh").invoke(force); // run the original first
-        this.field("textTitle").value.method("set_text").invoke(Il2Cpp.string("Huricane Superhero Typhoon by HGames-ArtWorks, HSTLoader v1.0.5"));
+        this.field("textTitle").value.method("set_text").invoke(Il2Cpp.string("Huricane Superhero Typhoon by HGames-ArtWorks, HSTLoader v1.1.0"));
 
         try {
             if (template === null) makeLayer(this.field("buttonShop").value);
