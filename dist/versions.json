@@ -1,4 +1,4 @@
 {
   "latest_version": "1.1.2",
-  "changelog": "v1.1.2 (UNTESTED)\n- Fixed vehicle search also returning people\n- Changing a rider's position no longer moves the whole vehicle"
+  "changelog": "v1.1.2 \n- Fixed vehicle search also returning people\n- Changing a rider's position no longer moves the whole vehicle"
 }
