@@ -1105,17 +1105,18 @@ Il2Cpp.perform(() => {
 
     click.implementation = function (eventData) {
         const key = this.handle.toString();
-        if (modsButtons.has(key)) return openMenu();
-        if (cards.has(key)) return cards.get(key)(); // turn the mod on or off
-        if (changelogButtons.has(key)) {
-            if (!eventData.method("get_dragging").invoke()) openScreen("Changelog", [], HST.changelog);
-            return;
-        }
-
+        // mod buttons first: a destroyed button's address can be reused, and still be in the sets below
         const button = buttons.find(b => b.view && b.view.handle.toString() === key);
         if (button) {
             if (eventData.method("get_dragging").invoke()) return; // it was moved, not tapped
             try { button.fn(); } catch (e) { console.log(button.label + ": " + e); }
+            return;
+        }
+
+        if (modsButtons.has(key)) return openMenu();
+        if (cards.has(key)) return cards.get(key)(); // turn the mod on or off
+        if (changelogButtons.has(key)) {
+            if (!eventData.method("get_dragging").invoke()) openScreen("Changelog", [], HST.changelog);
             return;
         }
 

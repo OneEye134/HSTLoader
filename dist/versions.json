@@ -1,4 +1,4 @@
 {
-  "latest_version": "1.0.6",
-  "changelog": "v1.0.6\n- Fixed dummies not spawning in the api"
+  "latest_version": "1.0.7",
+  "changelog": "v1.0.7\n- Fixed mod buttons sometimes opening the changelog or mod list"
 }
