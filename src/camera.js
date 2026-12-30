@@ -6,6 +6,9 @@ let Camera; // UnityEngine.Camera
 const held = {}; // "fov" | "position" | "rotation" -> { value, owner }
 let seen = null; // handle of the camera already scanned
 let normalFov = null; // the game's fov, saved before the first change
+// the camera sits under a rig the game moves, so its own offset is never rewritten: we keep it
+const home = {}; // "position" | "rotation" -> local value before our first write
+const local = { position: ["get_localPosition", "set_localPosition"], rotation: ["get_localEulerAngles", "set_localEulerAngles"] };
 
 export function initCamera() {
     Camera = unity.class("UnityEngine.Camera");
@@ -29,6 +32,9 @@ function apply() {
     const view = camera();
     if (view.isNull()) return;
     if (held.fov) view.method("set_fieldOfView").invoke(held.fov.value);
+    for (const key of ["position", "rotation"]) {
+        if (held[key] && !home[key]) home[key] = read(view, local[key][0]);
+    }
     if (held.position) write(view, "get_position", "set_position", held.position.value);
     if (held.rotation) write(view, "get_eulerAngles", "set_eulerAngles", held.rotation.value);
 }
@@ -55,6 +61,8 @@ export function cameraTick() {
         const handle = view.handle.toString();
         if (handle !== seen) { // first use, or a new scene
             seen = handle;
+            delete home.position;
+            delete home.rotation;
             normalFov = view.method("get_fieldOfView").invoke();
             hookRender();
         }
@@ -84,7 +92,10 @@ export function makeCamera() {
             for (const key of Object.keys(held)) {
                 if (held[key].owner !== owner) continue;
                 delete held[key];
-                // position and rotation come back by themselves, the game writes them every frame
+                if (home[key] && !camera().isNull()) {
+                    write(camera(), ...local[key], home[key]);
+                    delete home[key];
+                }
                 if (key === "fov" && normalFov !== null && !camera().isNull()) {
                     camera().method("set_fieldOfView").invoke(normalFov);
                 }

@@ -1,5 +1,5 @@
 // what everything else uses to talk to the game
-export const VERSION = "1.3.1";
+export const VERSION = "1.3.2";
 export let image;
 export let unity;
 export let ui;

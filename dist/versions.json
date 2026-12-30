@@ -1,1 +1,1 @@
-{ "latest_version": "1.3.1", "changelog": "v1.3.1\n- Fixed camera shake\n- GUI events for mods\n- New freecam controls" }
+{ "latest_version": "1.3.2", "changelog": "v1.3.2\n- Fixed camera not returning after freecam" }
