@@ -56,6 +56,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onCreate(Bundle state) {
         super.onCreate(state);
+		CrashLog.start(this);
         try {
             System.loadLibrary("frida-gadget");
             Log.i(TAG, "gadget loaded");
