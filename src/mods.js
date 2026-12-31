@@ -8,7 +8,7 @@ import { openScreen, closeScreen } from "./screen.js";
 import { buttons, renderButtons, removeButton } from "./buttons.js";
 import { MODS, listMods } from "./files.js";
 import { makeCamera } from "./camera.js";
-import { missionList } from "./missions.js";
+import { questList } from "./quests.js";
 
 // what one mod gets as `game`; everything it adds goes into `undos` so it can be disabled
 export function makeGame(undos) {
@@ -59,10 +59,10 @@ export function makeGame(undos) {
             hookTick();
             queue.push(() => fn(vehicleList(kind)));
         },
-        // the list of missions arrives in fn, on the next frame
-        missions(fn) {
+        // the list of quests arrives in fn, on the next frame
+        quests(fn) {
             hookTick();
-            queue.push(() => fn(missionList()));
+            queue.push(() => fn(questList()));
         },
         // your own values, passed to fn on the next frame
         player(fn) {

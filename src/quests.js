@@ -1,11 +1,11 @@
-// game.missions: the game's code calls them quests, mods only see "missions"
+// game.quests: the list of the game's quests
 import { image, findAll, manager } from "./unity.js";
 
-export function missionList() {
-    const quests = manager("App.Quests.QuestManager");
-    const current = quests.method("get_CurrentQuest").invoke();
+export function questList() {
+    const questManager = manager("App.Quests.QuestManager");
+    const current = questManager.method("get_CurrentQuest").invoke();
     const activeID = current.isNull() ? null : current.method("get_QuestID").invoke().content;
-    const found = new Map(); // id -> mission
+    const found = new Map(); // id -> quest
     for (const quest of findAll.invoke(image.class("App.Quests.Quest").type.object)) {
         try {
             const id = quest.method("get_QuestID").invoke();
@@ -22,12 +22,12 @@ export function missionList() {
             found.set(id.content, {
                 id: id.content,
                 active,
-                finished: quests.method("GetIsQuestFinished").invoke(id),
+                finished: questManager.method("GetIsQuestFinished").invoke(id),
                 reward: reward && !reward.isNull() ? reward.field("Amount").value : null,
-                objective, // text of the current step, only for the active mission
+                objective, // text of the current step, only for the active quest
             });
         } catch (e) {
-            console.log("missions: " + e); // skip the one that cannot be read
+            console.log("quests: " + e); // skip the one that cannot be read
         }
     }
     return [...found.values()];
