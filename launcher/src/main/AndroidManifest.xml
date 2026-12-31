@@ -7,7 +7,7 @@
         <package android:name="com.hgamesart.hurricanehero" />
     </queries>
 
-	<application android:label="HSTLoader" android:largeHeap="true">
+	<application android:label="HSTLoader" android:largeHeap="true" android:debuggable="true">
 		<profileable android:shell="true" />
 	    <meta-data
             android:name="com.google.android.gms.version"

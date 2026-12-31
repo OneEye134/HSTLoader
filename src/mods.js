@@ -11,9 +11,22 @@ import { makeCamera } from "./camera.js";
 import { questList } from "./quests.js";
 
 // what one mod gets as `game`; everything it adds goes into `undos` so it can be disabled
-export function makeGame(undos) {
+export function makeGame(undos, mod) {
     const owner = {}; // this mod's dummies, so replacing one leaves other mods' alone
     const game = {
+        // shares an API: factory(game) gets the game of the mod using it and returns the functions
+        export(factory) {
+            if (typeof factory !== "function") throw new Error("export needs a function");
+            exported.set(mod.id, factory);
+            undos.push(() => exported.delete(mod.id));
+        },
+        // what a dependency exported, set up for this mod so it is cleaned up with this mod
+        dependency(id) {
+            if (!mod.dependencies.includes(id)) throw new Error(id + " is not in dependencies");
+            const factory = exported.get(id);
+            if (!factory) throw new Error(id + " exports nothing");
+            return factory(game);
+        },
         hook(className, methodName, fn) {
             // full name first: some short names exist twice
             const klass = image.tryClass(className) ?? image.classes.find(c => c.name === className);
@@ -120,29 +133,86 @@ export function makeGame(undos) {
     return game;
 }
 
-export const running = new Map(); // mod file -> undo list
+export const running = new Map(); // mod file -> { mod, undos }
 export const offFile = MODS + "/disabled.json";
 export let disabled = new Set();
+export const errors = new Map(); // mod file -> why it did not start
+const exported = new Map(); // mod id -> factory from game.export
+let installed = []; // every mod in the folder, from the last scan
 
-export function startMod(mod) {
+// reads the folder again; two mods cannot share an id
+export function scanMods() {
+    installed = listMods();
+    const taken = new Set();
+    for (const mod of installed) {
+        if (!mod.folder || mod.problem) continue;
+        if (taken.has(mod.id)) mod.problem = "duplicate id " + mod.id;
+        taken.add(mod.id);
+    }
+    return installed;
+}
+
+const usable = mod => mod.folder && !mod.problem && !disabled.has(mod.file);
+
+// starts the mod after its dependencies; chain catches mods that depend on each other
+export function startMod(mod, chain = []) {
+    if (running.has(mod.file)) return true;
+    if (!usable(mod)) return false;
+    const fail = why => {
+        errors.set(mod.file, why);
+        console.log(mod.name + ": " + why);
+        return false;
+    };
+    if (chain.includes(mod.id)) return fail("dependency loop");
+    for (const id of mod.dependencies) {
+        const needed = installed.find(m => m.folder && !m.problem && m.id === id);
+        if (!needed) return fail("missing " + id);
+        if (disabled.has(needed.file)) return fail(id + " is off");
+        if (!startMod(needed, [...chain, mod.id])) return fail(id + " did not start");
+    }
     const undos = [];
     try {
-        new Function("game", File.readAllText(mod.folder + "/main.js"))(makeGame(undos));
-        running.set(mod.file, undos);
-        console.log("ran " + mod.name);
+        new Function("game", File.readAllText(mod.folder + "/main.js"))(makeGame(undos, mod));
     } catch (e) {
         for (const undo of undos) undo();
-        console.log(mod.name + ": " + e);
+        return fail(String(e));
     }
+    running.set(mod.file, { mod, undos });
+    errors.delete(mod.file);
+    console.log("ran " + mod.name);
+    return true;
+}
+
+// stops the mods that use this one first
+export function stopMod(file) {
+    const entry = running.get(file);
+    if (!entry) return;
+    running.delete(file);
+    for (const [other, { mod }] of running) {
+        if (mod.dependencies.includes(entry.mod.id)) stopMod(other);
+    }
+    for (const undo of entry.undos) undo();
+}
+
+// what the MODS card shows
+export function status(mod) {
+    if (mod.problem) return { tag: "BLOCKED", why: mod.problem };
+    if (disabled.has(mod.file)) return { tag: "OFF" };
+    if (running.has(mod.file)) return { tag: "ON" };
+    return { tag: "NOT RUNNING", why: errors.get(mod.file) };
 }
 
 export function toggleMod(mod) {
+    if (mod.problem) return;
     if (disabled.delete(mod.file)) {
-        startMod(mod);
+        errors.clear();
+        for (const other of installed) startMod(other); // also the mods that were waiting for it
     } else {
         disabled.add(mod.file);
-        for (const undo of running.get(mod.file) ?? []) undo();
-        running.delete(mod.file);
+        errors.delete(mod.file);
+        stopMod(mod.file);
+        // records why the mods that used it are not running
+        for (const other of installed) if (other.dependencies?.length && usable(other)) startMod(other);
     }
     try { File.writeAllText(offFile, JSON.stringify([...disabled])); }
     catch (e) { console.log("save " + offFile + ": " + e); }
@@ -150,9 +220,7 @@ export function toggleMod(mod) {
 
 // runs each enabled mod's main.js once, at launch
 export function runMods() {
-    for (const mod of listMods()) {
-        if (mod.folder && !disabled.has(mod.file)) startMod(mod);
-    }
+    for (const mod of scanMods()) startMod(mod);
 }
 
 export function initMods() {

@@ -10,7 +10,15 @@ icon.png      (optional)
 ```
 
 ```json
-{ "name": "Puncher", "version": "1.0", "maker": "you", "description": "A dummy that fights you" }
+{
+  "id": "you.puncher",
+  "minVersion": "2.0.0",
+  "dependencies": [],
+  "name": "Puncher",
+  "version": "1.0",
+  "maker": "you",
+  "description": "A dummy that fights you"
+}
 ```
 
 `icon` in the manifest picks another icon file. The file name may use letters, numbers, spaces and `_ + . -`, and must not start with a dot.
@@ -25,6 +33,23 @@ adb push puncher.hstmod /sdcard/HSTLoader/mods/
 ```
 
 Turning a mod off removes its listeners, hooks, buttons, screen and dummies. Spawned NPCs and vehicles stay.
+
+`id`, `minVersion` and `dependencies` are required since 2.0.0. `id` is unique, like `you.puncher` (letters, numbers, `_` and dots). `minVersion` is the oldest HSTLoader the mod works with. `dependencies` lists the ids it needs.
+
+## APIs
+A mod can share functions with other mods. `game.export(factory)` shares them; `game.dependency(id)` returns them to a mod that lists `id` in `dependencies`. Dependencies start first, and turning one off stops the mods that use it.
+
+`factory` gets the `game` of the mod that is using the API. Add listeners and buttons through that one, so they are removed when that mod is turned off. Use the API's own `game` for `game.hook`, since a method can only be hooked once.
+
+```js
+// in you.greetapi
+game.export(user => ({
+    greetButton: name => user.button("Hi " + name, () => console.log("hi " + name)),
+}));
+
+// in a mod with "dependencies": ["you.greetapi"]
+game.dependency("you.greetapi").greetButton("Chidee");
+```
 
 ## Example
 ```js

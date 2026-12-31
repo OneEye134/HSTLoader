@@ -1,8 +1,7 @@
 // the MODS menu and the main menu buttons
 import { gameObject, getComponents, unity, instantiate, find, show, destroy, setText, findAll, rectType, name, children, VERSION, ui, image, textType } from "./unity.js";
-import { disabled, toggleMod } from "./mods.js";
+import { toggleMod, scanMods, status } from "./mods.js";
 import { layer, renderButtons, template, styleLabel, menuDrags, buttons, makeLayer } from "./buttons.js";
-import { listMods } from "./files.js";
 import { openScreen } from "./screen.js";
 import { filterClick } from "./gui.js";
 export let click;
@@ -14,6 +13,7 @@ export const changelogButtons = new Set();
 export const closeButtons = new Map(); // close button -> our panel
 export let undo = []; // puts the Shop screen back how it was
 export const cards = new Map(); // mod card button -> tap action, so taps never reach the shop purchase
+let relabel = []; // one toggle can change other cards too
 
 // switch on everything above our panel
 export function reveal(t) {
@@ -73,20 +73,21 @@ export function addCard(store, content, mod) {
     for (const part of getComponents(title)) {
         if (part.class.name === "ConcatenationText") destroy.invoke(part);
     }
-    const label = () => setText(title, mod.name +
-        (mod.folder ? (disabled.has(mod.file) ? " [OFF]" : " [ON]") : "") +
-        (mod.maker ? "\nby " + mod.maker : ""));
+    const label = () => {
+        const { tag, why } = mod.folder ? status(mod) : {};
+        setText(title, mod.name + (tag ? " [" + tag + "]" : "") + (mod.maker ? "\nby " + mod.maker : ""));
+        setText(info, why || mod.description || "");
+    };
+    relabel.push(label);
     label();
     for (const part of getComponents(card)) {
         if (part.class.name === "IAPButton") destroy.invoke(part);
         if (part.class.name === "Button") cards.set(part.handle.toString(), () => {
             if (!mod.folder) return;
             toggleMod(mod);
-            label();
+            for (const update of relabel) update();
         });
     }
-    setText(info, mod.description || "");
-
     // shrink long text to fit instead of spilling out
     for (const t of [title, info]) {
         for (const part of getComponents(t)) {
@@ -139,7 +140,8 @@ export function openMenu() {
     }
 
     // one card per mod
-    const mods = listMods();
+    const mods = scanMods();
+    relabel = [];
     for (const mod of mods) addCard(store, content, mod);
 
     // as wide as the cards so it can scroll, never narrower than the screen so few cards stay centred

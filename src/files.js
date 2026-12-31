@@ -1,4 +1,25 @@
 // reading .hstmod files
+import { VERSION } from "./unity.js";
+
+const ID = /^\w+(\.\w+)+$/; // like "chidee.streetcleaner"
+const SEMVER = /^\d+\.\d+\.\d+$/;
+
+function older(a, b) {
+    const x = a.split(".").map(Number), y = b.split(".").map(Number);
+    for (let i = 0; i < 3; i++) if (x[i] !== y[i]) return x[i] < y[i];
+    return false;
+}
+
+// why this manifest cannot run, or null
+function problemWith({ id, minVersion, dependencies }) {
+    if (typeof id !== "string" || !ID.test(id)) return "needs update: missing or bad id";
+    if (typeof minVersion !== "string" || !SEMVER.test(minVersion)) return "needs update: missing or bad minVersion";
+    if (!Array.isArray(dependencies) || !dependencies.every(d => typeof d === "string" && ID.test(d))) {
+        return "needs update: missing or bad dependencies";
+    }
+    if (older(VERSION, minVersion)) return "needs HSTLoader " + minVersion;
+    return null;
+}
 
 export const MODS = "/sdcard/HSTLoader/mods";
 export const libc = (fn, ret, args) => new NativeFunction(Module.getGlobalExportByName(fn), ret, args);
@@ -21,6 +42,9 @@ export function loadMod(file) {
         return {
             file,
             folder,
+            id: manifest.id,
+            dependencies: manifest.dependencies,
+            problem: problemWith(manifest),
             name: (manifest.name || file) + (manifest.version ? " " + manifest.version : ""),
             maker: manifest.maker,
             description: manifest.description,
