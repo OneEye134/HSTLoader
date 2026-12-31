@@ -9,11 +9,13 @@ import android.content.SharedPreferences;
 import android.os.Build;
 import android.util.Log;
 
+import java.io.BufferedReader;
 import java.io.File;
 import java.io.FileOutputStream;
-import java.io.InputStream;
+import java.io.InputStreamReader;
 import java.io.OutputStream;
 import java.text.SimpleDateFormat;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Date;
 import java.util.List;
@@ -24,6 +26,11 @@ final class CrashLog {
     private static final String TAG = "HSTLoader";
     private static final File FOLDER = new File("/sdcard/HSTLoader");
     private static final int KEEP = 10; // newest logs kept
+    // what goes into the file: everything else is silenced by *:S
+    private static final String[] FILTER = {
+            "HSTLoader:V", "Unity:W", "AndroidRuntime:E", "DEBUG:V", "libc:F", "*:S"};
+    // lines containing any of these are dropped (matched without caring about capitals)
+    private static final String[] NOISE = {"isinterstitialready", "isrewardedvideoav"};
 
     static void start(Activity activity) {
         SharedPreferences saved = activity.getSharedPreferences("crashlog", Context.MODE_PRIVATE);
@@ -41,8 +48,9 @@ final class CrashLog {
                 if (crash != null && previous != null) finish(new File(previous), crash);
                 prune();
                 // copies this app's log lines into the file while the game runs
-                new ProcessBuilder("logcat", "-v", "threadtime", "-b", "main,crash", "-T", "1",
-                        "-f", log.getPath()).start();
+                try (OutputStream out = new FileOutputStream(log, true)) {
+                    copy(logcat("-T", "1").start(), out); // runs as long as the game does
+                }
             } catch (Exception e) {
                 Log.e(TAG, "cannot save the log (is file access allowed?)", e);
             }
@@ -83,13 +91,29 @@ final class CrashLog {
     private static void finish(File log, ApplicationExitInfo exit) throws Exception {
         try (OutputStream out = new FileOutputStream(log, true)) {
             out.write(("\n=== CRASH ===\n" + exit + "\n").getBytes("UTF-8"));
-            Process dump = new ProcessBuilder("logcat", "-d", "-v", "threadtime", "-b", "main,crash",
-                    "-t", "1000").start();
-            try (InputStream in = dump.getInputStream()) {
-                byte[] buffer = new byte[8192];
-                for (int n; (n = in.read(buffer)) > 0; ) out.write(buffer, 0, n);
+            copy(logcat("-d", "-t", "5000").start(), out);
+        }
+    }
+
+    // writes logcat's lines to the file, without the noise
+    private static void copy(Process logcat, OutputStream out) throws Exception {
+        try (BufferedReader in = new BufferedReader(new InputStreamReader(logcat.getInputStream(), "UTF-8"))) {
+            String line;
+            next:
+            while ((line = in.readLine()) != null) {
+                String lower = line.toLowerCase(Locale.US);
+                for (String noise : NOISE) if (lower.contains(noise)) continue next;
+                out.write((line + "\n").getBytes("UTF-8"));
+                out.flush(); // so little is lost if the game dies
             }
         }
+    }
+
+    private static ProcessBuilder logcat(String... options) {
+        List<String> command = new ArrayList<>(Arrays.asList("logcat", "-v", "threadtime", "-b", "main,crash"));
+        command.addAll(Arrays.asList(options));
+        command.addAll(Arrays.asList(FILTER));
+        return new ProcessBuilder(command);
     }
 
     private static void prune() {
