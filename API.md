@@ -136,6 +136,18 @@ A dummy is a copy of you that can fight. It decides nothing itself: your mod dri
 | `beam()` | fires your beam at you. Use your own beam once first |
 | `remove()` | removes it |
 
+## Missions
+
+`game.missions(fn)` passes `fn` a list of the game's missions on the next frame. It only reads them. Use it in a world, not on the main menu.
+
+| Field | Meaning |
+|---|---|
+| `id` | the mission's id |
+| `active` | `true` for the one you are doing |
+| `finished` | `true` once completed |
+| `reward` | money for finishing, or `null` |
+| `objective` | text of the current step (active mission only), or `null` |
+
 ## Camera
 
 `game.camera(cam => ...)` gives you the main camera on the next frame.
