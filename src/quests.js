@@ -17,7 +17,7 @@ export function questList() {
             if (active) {
                 const step = quest.method("get_CurrentObjective").invoke();
                 const text = step.isNull() ? null : step.method("get_ShortDecription").invoke(); // the game's spelling
-                if (text && !text.isNull()) objective = text.content;
+                if (text && !text.isNull()) objective = text.content.trim(); // the game leaves tabs on some
             }
             found.set(id.content, {
                 id: id.content,
