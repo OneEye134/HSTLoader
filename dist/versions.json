@@ -1,1 +1,4 @@
-{ "latest_version": "1.4.2", "changelog": "v1.4.2 (untested)\ndon't mind me" }
+{
+  "latest_version": "2.0.0",
+  "changelog": "v2.0.0 - Last update of 2026!\n- New: mods can share APIs (game.export, game.dependency)\n- New: mods load their dependencies first\n- Changed: mods now need id, minVersion and dependencies\n- Old mods show [BLOCKED] until updated\nHappy New Year!"
+}
