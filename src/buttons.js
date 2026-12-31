@@ -50,7 +50,7 @@ export function styleLabel(view, value) {
     for (const part of getComponents(rect)) {
         if (part.class.name === "LocalizedText") destroy.invoke(part);
     }
-    for (const [prop, x, y] of [["anchorMin", 0, 0], ["anchorMax", 1, 1], ["sizeDelta", 0, 0], ["anchoredPosition", 0, 0]]) {
+    for (const [prop, x, y] of [["anchorMin", 0, 0], ["anchorMax", 1, 1], ["sizeDelta", -12, -6], ["anchoredPosition", 0, 0]]) { // a small margin
         const v = rect.method("get_" + prop).invoke();
         v.field("x").value = x;
         v.field("y").value = y;
@@ -62,7 +62,9 @@ export function styleLabel(view, value) {
     text.method("set_resizeTextMaxSize").invoke(30);
     text.method("set_resizeTextForBestFit").invoke(true);
     text.method("set_alignment").invoke(4); // middle centre
-    text.method("set_verticalOverflow").invoke(1); // never cut the text off
+    // wrap and stay inside the button, so best fit shrinks long text instead of letting it spill
+    text.method("set_horizontalOverflow").invoke(0);
+    text.method("set_verticalOverflow").invoke(0);
 }
 
 // creates the missing buttons
@@ -95,7 +97,7 @@ export function renderButtons() {
         }[button.place];
         const values = {
             anchorMin: anchor, anchorMax: anchor, pivot: [0.5, 0.5],
-            sizeDelta: [150, 55], anchoredPosition: position,
+            sizeDelta: [button.place === "screen" ? 360 : 150, 55], anchoredPosition: position,
         };
         if (button.place === "top") values.pivot = [0.5, 1];
         for (const [prop, [x, y]] of Object.entries(values)) {

@@ -1,1 +1,4 @@
-{ "latest_version": "1.3.2", "changelog": "v1.3.2\n- Fixed camera not returning after freecam" }
+{
+  "latest_version": "1.3.3",
+  "changelog": "v1.3.3\n- Long button text now wraps and shrinks to fit\n- Wider buttons in mod screens\n\nLauncher 1.3 (install the new APK)\n- Saves logs to /sdcard/HSTLoader\n- Shows a popup after a crash"
+}
